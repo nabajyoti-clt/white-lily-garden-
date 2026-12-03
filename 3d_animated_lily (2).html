@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A Little Lily for You</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #030308; }
+  body { font-family: Georgia, serif; }
+  #scene { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .message {
+    position: fixed; left: 0; right: 0; bottom: 7vh; text-align: center;
+    color: #ffe4ee; letter-spacing: .08em; font-size: clamp(17px, 3vw, 25px);
+    text-shadow: 0 0 18px #ff4d91; pointer-events: none;
+    opacity: 0; animation: appear 2s ease 5s forwards;
+  }
+  .hint {
+    position: fixed; top: 18px; left: 0; right: 0; text-align: center;
+    color: #d9cbd4; font: 12px/1.4 system-ui, sans-serif; opacity: .65;
+    pointer-events: none;
+  }
+  @keyframes appear { to { opacity: .9; } }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="hint">A little flower, made with code · Drag to rotate</div>
+<div class="message">A flower for you ✿</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const host = document.getElementById('scene');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030308);
+scene.fog = new THREE.Fog(0x030308, 9, 22);
+
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 2.3, 9.5);
+camera.lookAt(0, 2.4, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+host.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffd9e8, 0x17251b, 1.7));
+const key = new THREE.DirectionalLight(0xffd7e8, 3.1);
+key.position.set(-4, 8, 6); key.castShadow = true; scene.add(key);
+const pinkLight = new THREE.PointLight(0xff3d88, 24, 12);
+pinkLight.position.set(2, 4, 2); scene.add(pinkLight);
+const rimLight = new THREE.PointLight(0x5b9dff, 12, 12);
+rimLight.position.set(-4, 3, -3); scene.add(rimLight);
+
+const flower = new THREE.Group();
+scene.add(flower);
+
+// Materials
+const petalMat = new THREE.MeshStandardMaterial({
+  color: 0xf02e68, roughness: 0.38, metalness: 0.02,
+  side: THREE.DoubleSide, emissive: 0x3d0618, emissiveIntensity: 0.12
+});
+const petalLightMat = new THREE.MeshStandardMaterial({
+  color: 0xff83a9, roughness: 0.42, side: THREE.DoubleSide
+});
+const greenMat = new THREE.MeshStandardMaterial({ color: 0x347b36, roughness: .65 });
+const veinMat = new THREE.MeshStandardMaterial({ color: 0x9cc65b, roughness: .5 });
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c642, roughness: .35, metalness: .18 });
+const orangeMat = new THREE.MeshStandardMaterial({ color: 0xe78a32, roughness: .45 });
+
+// A gently cupped, tapered 3D petal built from a parametric surface.
+function makePetal(length = 1.65, width = .52) {
+  const verts = [], uvs = [], indices = [];
+  const rows = 24, cols = 16;
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows;
+    const w = width * Math.pow(Math.sin(Math.PI * t), .72) * (0.34 + .66*t);
+    for (let j = 0; j <= cols; j++) {
+      const v = j / cols * 2 - 1;
+      const x = v * w;
+      const y = length * t;
+      const z = .20 * Math.sin(Math.PI*t) + .20 * v*v * Math.sin(Math.PI*t) - .12*t*t;
+      verts.push(x, y, z);
+      uvs.push(j/cols, t);
+    }
+  }
+  for (let i=0; i<rows; i++) for (let j=0; j<cols; j++) {
+    const a=i*(cols+1)+j, b=a+cols+1;
+    indices.push(a,b,a+1, b,b+1,a+1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  return geo;
+}
+
+const petals = [];
+const petalGeo = makePetal();
+for (let i=0; i<6; i++) {
+  const p = new THREE.Mesh(petalGeo, i%2 ? petalMat : petalLightMat);
+  const angle = i * Math.PI/3;
+  p.rotation.y = angle;
+  p.rotation.x = -0.25;
+  p.position.y = 3.25;
+  p.scale.set(.02,.02,.02);
+  p.castShadow = true; p.receiveShadow = true;
+  flower.add(p); petals.push(p);
+}
+
+// Small inner petals give the flower a layered lily shape.
+for (let i=0; i<3; i++) {
+  const p = new THREE.Mesh(makePetal(1.22,.37), petalMat);
+  p.rotation.y = i * Math.PI*2/3 + .5;
+  p.rotation.x = -.36;
+  p.position.y = 3.25;
+  p.scale.set(.01,.01,.01);
+  flower.add(p); petals.push(p);
+}
+
+// Stem as a smooth curved tube.
+const stemCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0,0,0), new THREE.Vector3(.10,1,0),
+  new THREE.Vector3(-.04,2,0), new THREE.Vector3(0,3.3,0)
+]);
+const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 48, .075, 10, false), greenMat);
+stem.castShadow = true; flower.add(stem);
+
+// Leaf meshes: tapered, curved green surfaces with a raised centre vein.
+function makeLeaf(length=1.45, width=.31) {
+  const g = new THREE.BufferGeometry(), v=[], idx=[];
+  const rows=18, cols=10;
+  for(let i=0;i<=rows;i++){
+    const t=i/rows, w=width*Math.sin(Math.PI*t);
+    for(let j=0;j<=cols;j++){
+      const s=j/cols*2-1;
+      v.push(s*w, length*t, .12*Math.sin(Math.PI*t)*(1-s*s));
+    }
+  }
+  for(let i=0;i<rows;i++) for(let j=0;j<cols;j++){
+    const a=i*(cols+1)+j,b=a+cols+1;
+    idx.push(a,b,a+1,b,b+1,a+1);
+  }
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function addLeaf(y, angle, scale=1) {
+  const group = new THREE.Group(); group.position.set(0,y,0);
+  group.rotation.z = angle; group.rotation.x = -.25;
+  const leaf = new THREE.Mesh(makeLeaf(), new THREE.MeshStandardMaterial({
+    color: 0x39813b, roughness:.58, side:THREE.DoubleSide
+  }));
+  leaf.scale.setScalar(scale); leaf.castShadow=true; group.add(leaf);
+  const line = new THREE.Mesh(new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0,0,.02),
+      new THREE.Vector3(0,.45*scale,.10),
+      new THREE.Vector3(0,.95*scale,.08),
+      new THREE.Vector3(0,1.42*scale,.02)
+    ]), 16, .012, 6, false), veinMat);
+  group.add(line); flower.add(group);
+}
+addLeaf(.55, 1.02, 1.0);
+addLeaf(1.25, -1.0, .86);
+addLeaf(1.9, .82, .72);
+
+// Six golden filaments with orange anthers.
+for(let i=0;i<6;i++){
+  const a=i*Math.PI/3, end=new THREE.Vector3(Math.cos(a)*.62,3.95,Math.sin(a)*.62);
+  const start=new THREE.Vector3(0,3.28,0);
+  const curve=new THREE.QuadraticBezierCurve3(start,new THREE.Vector3(Math.cos(a)*.34,3.8,Math.sin(a)*.34),end);
+  flower.add(new THREE.Mesh(new THREE.TubeGeometry(curve,18,.025,7,false),goldMat));
+  const anther=new THREE.Mesh(new THREE.SphereGeometry(.085,16,12),orangeMat);
+  anther.position.copy(end); anther.scale.set(1.5,.65,.7); flower.add(anther);
+}
+const centre = new THREE.Mesh(new THREE.SphereGeometry(.13,20,16), goldMat);
+centre.position.y=3.32; flower.add(centre);
+
+// Floating tiny points of light.
+const dustGeo = new THREE.BufferGeometry(), dust=[];
+for(let i=0;i<100;i++) dust.push((Math.random()-.5)*8,Math.random()*7,(Math.random()-.5)*5);
+dustGeo.setAttribute('position',new THREE.Float32BufferAttribute(dust,3));
+const dustMat = new THREE.PointsMaterial({color:0xffb6d0,size:.025,transparent:true,opacity:.75});
+const dustPoints = new THREE.Points(dustGeo,dustMat); scene.add(dustPoints);
+
+// Soft dark floor.
+const floor = new THREE.Mesh(new THREE.CircleGeometry(5,64),
+  new THREE.MeshStandardMaterial({color:0x08090d,roughness:1}));
+floor.rotation.x=-Math.PI/2; floor.position.y=-.03; floor.receiveShadow=true; scene.add(floor);
+
+// Bloom animation with a staggered opening.
+const start = performance.now();
+let dragging=false, lastX=0, lastY=0, targetRot=0, targetTilt=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;});
+window.addEventListener('pointerup',()=>dragging=false);
+window.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  targetRot += (e.clientX-lastX)*.008;
+  targetTilt += (e.clientY-lastY)*.004;
+  targetTilt = THREE.MathUtils.clamp(targetTilt,-.35,.35);
+  lastX=e.clientX;lastY=e.clientY;
+});
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const t=(now-start)/1000;
+  petals.forEach((p,i)=>{
+    const delay=.35+i*.22;
+    const k=THREE.MathUtils.clamp((t-delay)/2.2,0,1);
+    const eased=1-Math.pow(1-k,3);
+    p.scale.set(.92*eased, eased, .92*eased);
+  });
+  const breeze=Math.sin(t*1.05)*.055 + Math.sin(t*.47)*.025;
+  flower.rotation.z = breeze + targetTilt;
+  flower.rotation.y += (targetRot-flower.rotation.y)*.045;
+  dustPoints.rotation.y = t*.025;
+  pinkLight.intensity = 22 + Math.sin(t*1.4)*3;
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+function resize(){
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+}
+window.addEventListener('resize',resize);
+</script>
+</body>
+</html>
